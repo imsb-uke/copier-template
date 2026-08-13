@@ -20,8 +20,18 @@ pip install --user copier          # or: pipx install copier
 
 ## Bootstrap a new project
 
-Run this from `/data` (i.e. the parent of `source_data/`, `analysis_data/`,
-`home/`, etc.) — the template writes into that tree:
+Run this from wherever you believe `/data`'s root is (i.e. the parent of
+`source_data/`, `analysis_data/`, `home/`, etc.):
+
+```bash
+cd /data
+curl -fsSL https://raw.githubusercontent.com/imsb-uke/copier-template/main/bootstrap.sh | bash
+```
+
+This checks you're actually in the right place *before* asking anything
+(see "Are you even in the right directory?" below), then hands off to
+Copier's normal questions. If you'd rather skip that check and call Copier
+directly, that still works too:
 
 ```bash
 cd /data
@@ -114,41 +124,58 @@ the modality tree is present in the very first commit.
 
 ## Are you even in the right directory?
 
-The very first thing the bootstrap does — before creating anything for your
-specific project — is check whether this looks like the root of the shared
-`/data` storage at all. It looks for whichever of `source_data/`,
-`analysis_data/`, `reference_data/`, `public_data/`, `home/` your current
-project run doesn't itself create (e.g. for a team project, it checks for
-`reference_data/`, `public_data/`, `home/`, since `source_data/` and
-`analysis_data/` are about to be created regardless).
+Copier's execution model is fixed: it **asks every question first**, *then*
+renders/copies files, *then* runs `_tasks` — there's no supported way for a
+`copier.yml`-based check to run before the first question. So a check
+implemented only as a task (as this used to be) can never appear before
+`project_type` is asked; it can only run as the very last step, after
+you've already answered everything and files have already been written.
 
-If none of those exist, it prints a warning **in red** and asks you to
-confirm before doing anything else:
+The actual fix is `bootstrap.sh` at the repo root — a plain bash wrapper
+you run **instead of** calling `copier copy` directly:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/imsb-uke/copier-template/main/bootstrap.sh | bash
+```
+
+It runs the directory check in bash *before* Copier is even invoked, so a
+wrong-directory run gets caught before the first question, not after the
+last one:
 
 ```
 WARNING: none of source_data/, analysis_data/, reference_data/,
 public_data/, home/ exist in /some/random/dir.
 This does NOT look like the root of the shared data storage.
-Continue anyway and create the project (and the standard skeleton) here? [y/N]
+Continue anyway and bootstrap the project (and the standard skeleton) here? [y/N]
 ```
 
-- **Anything other than y/yes** aborts: it removes the project files that
-  had just been written (`source_data/<slug>/`, `analysis_data/<slug>/`, or
-  `home/<owner>/<slug>/` depending on project type) and exits with an
-  error — so a wrong-directory run doesn't leave anything behind.
-- **y/yes** creates the full standard skeleton (all five top-level folders,
+- **Anything other than y/yes** exits immediately — Copier is never even
+  invoked, so nothing gets fetched or created.
+- **y/yes** builds the full standard skeleton (all five top-level folders,
   including the nested `reference_data/genomes/`, `reference_data/
   databases/`, `reference_data/models/{classification,deconvolution,
-  segmentation,llm}/`) and continues normally.
-- If there's no interactive terminal to answer from (e.g. a script running
-  with stdin redirected from `/dev/null`), the read gets nothing and it
-  takes the safe path — abort and clean up — rather than silently creating
-  structure somewhere unexpected.
+  segmentation,llm}/`) and then hands off to `copier copy --trust
+  <template-url> .` for the normal interactive questions.
+- If a directory already looks legitimate (has any of those folders
+  already), it skips straight to Copier with no prompt.
 
-Note the cleanup only undoes what *this run* just created — it can't
-un-write anything from a previous run, and it doesn't touch pre-existing
-files if you happened to run it in a directory that already had unrelated
-content.
+`copier.yml` still carries its own copy of this same check as a task
+(runs last, prompts the same way, cleans up the just-created project files
+on decline) — that's a defensive fallback for anyone who runs `copier
+copy` directly rather than through `bootstrap.sh`, not the primary
+mechanism anymore.
+
+### About "No git tags found in template; using HEAD as ref"
+
+That's informational, not an error — it means Copier didn't find any git
+tags on the repo, so it fell back to the latest commit on the default
+branch. You *are* getting the current version. If you want reproducible,
+pinned versions instead of always-latest (e.g. so an old project doesn't
+silently pick up template changes on `copier update`), tag releases:
+
+```bash
+git tag v1.0.0 && git push --tags
+```
 
 ## Backup (Amanda)
 
