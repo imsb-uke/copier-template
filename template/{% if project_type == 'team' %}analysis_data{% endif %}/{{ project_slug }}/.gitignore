@@ -1,0 +1,15 @@
+# local/scratch
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+.env
+.venv/
+
+# Amanda backup run log — written to by the backup system, not source
+.backup
+
+# generated pipeline outputs (per modality/stage) — track via DVC instead of
+# git if these grow large; .gitkeep files are kept so empty stage folders
+# still exist after a fresh clone
+**/output/*
+!**/output/.gitkeep

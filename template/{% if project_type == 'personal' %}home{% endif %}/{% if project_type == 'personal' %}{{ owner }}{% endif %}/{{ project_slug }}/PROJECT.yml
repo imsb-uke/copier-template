@@ -1,0 +1,9 @@
+project_name: "{{ project_name }}"
+project_slug: "{{ project_slug }}"
+owner: "{{ owner }}"
+description: "{{ description }}"
+created: "__CREATION_DATE__"
+type: personal
+version_control: "{{ 'git' if init_git else 'none' }}"
+data_versioning: "{{ 'dvc' if init_dvc else 'none' }}"
+backup: {{ 'true' if backup else 'false' }}

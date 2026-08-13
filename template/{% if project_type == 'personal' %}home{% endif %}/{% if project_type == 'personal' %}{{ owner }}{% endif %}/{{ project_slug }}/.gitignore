@@ -1,0 +1,8 @@
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+.env
+.venv/
+
+# Amanda backup run log — written to by the backup system, not source
+.backup

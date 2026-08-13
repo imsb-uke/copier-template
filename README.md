@@ -1,0 +1,197 @@
+# Lab storage project bootstrap (Copier template)
+
+Scaffolds a new project into the group's `/data` storage layout:
+
+- **team project** → creates both `source_data/<slug>/` (raw, read-only landing
+  zone) and `analysis_data/<slug>/` (your working project, optionally git +
+  DVC)
+- **personal / exploratory** → creates `home/<you>/<slug>/` only, nothing on
+  shared storage
+
+Git and DVC are both optional and independent of each other. Git is
+recommended but never required; DVC can be initialized with `--no-scm` if
+git is off.
+
+## One-time setup (per user)
+
+```bash
+pip install --user copier          # or: pipx install copier
+```
+
+## Bootstrap a new project
+
+Run this from `/data` (i.e. the parent of `source_data/`, `analysis_data/`,
+`home/`, etc.) — the template writes into that tree:
+
+```bash
+cd /data
+copier copy --trust gh:<your-org>/<this-template-repo> .
+```
+
+(`--trust` is required because the template runs a couple of housekeeping
+tasks after copying: `git init`/`git commit`, and `dvc init` if you asked
+for it. Read `template/copier.yml` before trusting any template you didn't
+write yourself — that's the point of the flag.)
+
+You'll be asked:
+
+| Question | Notes |
+|---|---|
+| project type | `team` (source_data + analysis_data) or `personal` (home/) |
+| project name | human-readable |
+| project slug | auto-derived, lowercase-hyphenated folder name |
+| owner | your username, matches your `home/<user>` folder |
+| PI / group | team projects only |
+| description | one-liner, ends up in the README and manifest |
+| data sensitivity | public / internal / patient-related — team projects only |
+| reference data used | free text note, purely documentation |
+| data type(s) | multi-select from common omics/imaging types (below) — also drives the modality scaffold, see below. Blank = minimal project |
+| init git | default yes |
+| init DVC | default no |
+| DVC remote URL | only if DVC is on; can be set later too |
+| backup | should Amanda pick this up? default yes for team, no for personal |
+
+Data type choices offered (pick any that apply, or "other" + free text):
+scRNA-seq/snRNA-seq, spatial transcriptomics (Visium/Xenium/MERFISH/CosMx),
+scATAC-seq, bulk RNA-seq, WGS/WES, long-read sequencing (ONT/PacBio),
+proteomics (mass spec), flow cytometry/CyTOF, DNA methylation
+(bisulfite/EM-seq), Hi-C/chromatin conformation, whole-slide histology
+(H&E/IHC), multiplex imaging (CODEX/PhenoCycler/Xenium/MERFISH imaging),
+confocal/light-sheet microscopy, MRI/CT/PET (DICOM), cryo-EM.
+
+## What you get
+
+Every project (team or personal) gets:
+- `README.md` — human-readable, filled in from your answers
+- `PROJECT.yml` — the same info as structured YAML, so it's greppable /
+  scriptable across the whole `/data` tree later (e.g. to build an index of
+  what's out there, or to check who owns what and how sensitive it is)
+- `notebooks/`, `scripts/` (+ `results/`, `env/` for team projects)
+- `.gitignore` tuned for the folder
+
+Team projects additionally get `source_data/<slug>/` as a documented,
+untouched landing zone for raw/incoming files, kept separate from
+`analysis_data/<slug>/` (which is what you'd actually put under git/DVC).
+
+## Modality scaffold
+
+There's no separate "modalities" question — the `data_type` multi-select
+*is* the modality list. By default (nothing selected) a project is just
+`README.md` + `PROJECT.yml`. Pick one or more data types and each one
+becomes a modality folder:
+
+```
+source_data/<slug>/<data-type-slug>/
+  raw/            untouched incoming files
+  processed/      scripts/  logs/  output/
+  metadata_table  sample/metadata table for this modality
+  README.md
+
+analysis_data/<slug>/<data-type-slug>/
+  01_preprocessing/  scripts/  notebooks/  output/  environment/  README.md
+  02_quality_control/  README.md
+  README.md
+
+analysis_data/<slug>/environment/   (shared, project-wide)
+```
+
+The folder name is the slug from the `data_type` choices (e.g.
+`spatial-transcriptomics`, `scrna-seq`). If you pick "Other / not listed"
+and fill in `data_type_other`, that free text is slugified into its own
+modality folder too (`data_type_other` isn't itself a modality slug, so
+"other" alone contributes nothing — you need the free-text answer for it
+to produce a folder).
+
+`02_quality_control/` only gets a README by default — add scripts/,
+notebooks/, output/, environment/ under it by hand if you want the same
+sub-structure as 01_preprocessing; that wasn't specified precisely enough
+in the source layout to assume it automatically.
+
+Because Copier can't loop a single templated path over an arbitrary-length
+answer, this part isn't done via path templating like the rest of the
+template — it's a shell loop in `_tasks` that runs before `git init`, so
+the modality tree is present in the very first commit.
+
+## Backup (Amanda)
+
+Each project's `PROJECT.yml` gets a `backup: true|false` flag, and — if
+`true` — an empty `.backup` file (gitignored everywhere by default). That
+file is **not** an Amanda-native mechanism; it's a plain log file meant for
+whatever wraps `amdump` on your side to append one line to per successful
+run, so a project directory itself shows its own backup history at a
+glance. Amanda never writes to it on its own.
+
+Actual inclusion/exclusion in Amanda works differently, because of how
+Amanda is structured:
+
+- Amanda backs up whole **disklist entries (DLEs)** — configured
+  server-side in `disklist`/`amanda.conf`, typically one DLE per top-level
+  directory (e.g. `/data/analysis_data` as one DLE, `/data/source_data` as
+  another, plus one per `home/<user>`). Amanda has no concept of "scan this
+  tree and figure out what changed" beyond that DLE boundary.
+- What it *does* support at the DLE level is a single **exclude list**
+  file, read from the root of that DLE, in GNU-tar `--exclude-from` format
+  (paths relative to the DLE root, starting with `./`) — configured via
+  `exclude list ".amanda.excludes"` in the dumptype (see `amanda.conf(5)`).
+
+So the practical mapping is: one exclude file per DLE root
+(`analysis_data/.amanda.excludes`, `source_data/.amanda.excludes`,
+`home/<user>/.amanda.excludes`), each listing the immediate subfolders to
+skip, e.g. `./some-project`. `scripts/sync-amanda-excludes.sh` regenerates
+those files by scanning every `PROJECT.yml` under `/data` for `backup:
+false` — run it from `/data` (by hand, or from cron before each `amdump`):
+
+```bash
+scripts/sync-amanda-excludes.sh /data
+```
+
+On the Amanda server side, that just means each relevant dumptype needs:
+
+```
+define dumptype lab-standard {
+    ...
+    exclude list ".amanda.excludes"
+}
+```
+
+That's a one-time config change on whoever administers Amanda; this repo
+only owns keeping the exclude files themselves current.
+
+## Updating projects later (why Copier over Cookiecutter)
+
+Cookiecutter is fire-and-forget: once a project is generated, there's no
+supported way to pull in template improvements. Copier tracks which
+template + version + answers were used to generate a project, so later you
+can run:
+
+```bash
+cd analysis_data/<slug>
+copier update --trust
+```
+
+...to pull in structural changes made to this template (e.g. if the group
+decides to add a `manuscripts/` folder to every project, or tighten the
+`.gitignore`) into projects that already exist, via a 3-way merge instead of
+manual copy-paste.
+
+## Files in this repo
+
+```
+template/
+  copier.yml                              <- questions + validators + post-gen tasks
+  {% if project_type == 'team' %}source_data{% endif %}/{{ project_slug }}/...
+  {% if project_type == 'team' %}analysis_data{% endif %}/{{ project_slug }}/...
+  {% if project_type == 'personal' %}home{% endif %}/{% if project_type == 'personal' %}{{ owner }}{% endif %}/{{ project_slug }}/...
+```
+
+The `{% if ... %}` folder names are Copier's way of conditionally including
+whole subtrees — a segment that renders to an empty string is skipped
+entirely, which is how one template produces either the team layout or the
+personal layout depending on your answer.
+
+## Distributing this to the group
+
+Put this repo somewhere the group can reach (internal GitLab/GitHub, or a
+plain path on shared storage — Copier doesn't require GitHub specifically,
+`copier copy --trust /data/reference_data/templates/lab-project .` works
+just as well from a local path). No CI, no packaging needed.

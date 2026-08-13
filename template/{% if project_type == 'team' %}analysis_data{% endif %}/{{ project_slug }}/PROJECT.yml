@@ -1,0 +1,18 @@
+# Machine-readable project manifest — keep this up to date.
+project_name: "{{ project_name }}"
+project_slug: "{{ project_slug }}"
+owner: "{{ owner }}"
+group: "{{ pi_or_group }}"
+description: "{{ description }}"
+data_sensitivity: "{{ data_sensitivity }}"
+created: "__CREATION_DATE__"
+source_data: "source_data/{{ project_slug }}"
+analysis_data: "analysis_data/{{ project_slug }}"
+uses_reference_data: "{{ uses_reference_data if uses_reference_data else 'none noted' }}"
+data_type: {{ data_type | tojson }}
+data_type_other: "{{ data_type_other }}"
+{% set extra_mod = [(data_type_other.strip() | lower | replace(' ', '-') | replace('_', '-'))] if ('other' in data_type and data_type_other.strip()) else [] %}
+modalities: {{ ((data_type | reject('equalto', 'other') | list) + extra_mod) | tojson }}
+version_control: "{{ 'git' if init_git else 'none' }}"
+data_versioning: "{{ 'dvc' if init_dvc else 'none' }}"
+backup: {{ 'true' if backup else 'false' }}
