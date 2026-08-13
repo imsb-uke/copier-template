@@ -112,6 +112,23 @@ answer, this part isn't done via path templating like the rest of the
 template — it's a shell loop in `_tasks` that runs before `git init`, so
 the modality tree is present in the very first commit.
 
+## Are you even in the right directory?
+
+The very first thing the bootstrap does — before creating anything for your
+specific project — is check whether this looks like the root of the shared
+`/data` storage at all. It looks for whichever of `source_data/`,
+`analysis_data/`, `reference_data/`, `public_data/`, `home/` your current
+project run doesn't itself create (e.g. for a team project, it checks for
+`reference_data/`, `public_data/`, `home/`, since `source_data/` and
+`analysis_data/` are about to be created regardless). If none of those
+exist, it prints a warning that this doesn't look like the right place —
+but doesn't stop you — and creates the full standard skeleton (all five
+top-level folders, including the nested `reference_data/genomes/`,
+`reference_data/databases/`, `reference_data/models/{classification,
+deconvolution,segmentation,llm}/`) so the run can continue either way. If
+you did run it somewhere wrong, delete what it created and re-run from the
+correct directory.
+
 ## Backup (Amanda)
 
 Each project's `PROJECT.yml` gets a `backup: true|false` flag, and — if

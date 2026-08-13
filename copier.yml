@@ -156,6 +156,37 @@ project_root:
     {% if project_type == 'team' %}analysis_data/{{ project_slug }}{% else %}home/{{ owner }}/{{ project_slug }}{% endif %}
 
 _tasks:
+  # --- 0. Sanity check: are we even at the root of the shared storage? ---
+  # If NONE of the expected top-level folders exist here, this probably
+  # isn't /data — warn, but don't block. Create the standard skeleton once
+  # so the run (and any future ones) can proceed normally either way.
+  - command: |
+      found=0
+      {% if project_type == 'team' %}
+      for d in reference_data public_data home; do
+      {% else %}
+      for d in source_data analysis_data reference_data public_data; do
+      {% endif %}
+        [ -d "$d" ] && found=1
+      done
+      if [ "$found" -eq 0 ]; then
+        echo ""
+        echo "WARNING: none of source_data/, analysis_data/, reference_data/,"
+        echo "public_data/, home/ exist in $(pwd)."
+        echo "This doesn't look like the root of the shared data storage --"
+        echo "double check you're running this from the right place."
+        echo "Creating the standard skeleton here now so the bootstrap can"
+        echo "continue; delete it and re-run from the correct directory if"
+        echo "this was a mistake."
+        echo ""
+        mkdir -p source_data analysis_data public_data home
+        mkdir -p reference_data/genomes reference_data/databases
+        mkdir -p reference_data/models/classification \
+                 reference_data/models/deconvolution \
+                 reference_data/models/segmentation \
+                 reference_data/models/llm
+      fi
+    working_directory: "."
   - command: |
       {% set extra_mod = [(data_type_other.strip() | lower | replace(' ', '-') | replace('_', '-'))] if (project_type == 'team' and 'other' in data_type and data_type_other.strip()) else [] %}
       {% set mods = ((data_type | reject('equalto', 'other') | list) + extra_mod) if project_type == 'team' else [] %}
