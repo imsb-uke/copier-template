@@ -30,8 +30,8 @@ copier copy --trust gh:<your-org>/<this-template-repo> .
 
 (`--trust` is required because the template runs a couple of housekeeping
 tasks after copying: `git init`/`git commit`, and `dvc init` if you asked
-for it. Read `template/copier.yml` before trusting any template you didn't
-write yourself — that's the point of the flag.)
+for it. Read `copier.yml` before trusting any template you didn't write
+yourself — that's the point of the flag.)
 
 You'll be asked:
 
@@ -177,11 +177,16 @@ manual copy-paste.
 ## Files in this repo
 
 ```
+copier.yml           <- questions + validators + post-gen tasks
+                         starts with `_subdirectory: template`, which tells
+                         Copier "the actual template content lives one
+                         folder down" — see below.
 template/
-  copier.yml                              <- questions + validators + post-gen tasks
   {% if project_type == 'team' %}source_data{% endif %}/{{ project_slug }}/...
   {% if project_type == 'team' %}analysis_data{% endif %}/{{ project_slug }}/...
   {% if project_type == 'personal' %}home{% endif %}/{% if project_type == 'personal' %}{{ owner }}{% endif %}/{{ project_slug }}/...
+scripts/
+  sync-amanda-excludes.sh   <- admin tool, run at the /data root, not per-project
 ```
 
 The `{% if ... %}` folder names are Copier's way of conditionally including
@@ -189,9 +194,35 @@ whole subtrees — a segment that renders to an empty string is skipped
 entirely, which is how one template produces either the team layout or the
 personal layout depending on your answer.
 
-## Distributing this to the group
+`copier.yml` sits at the repo root (not inside `template/`) specifically so
+that `scripts/` and this `README.md` are *not* part of what gets copied
+into a new project — only whatever `_subdirectory` points at is. Without
+that split, running Copier against the repo root would copy `scripts/` and
+this file verbatim into every new project, which isn't what you want.
 
-Put this repo somewhere the group can reach (internal GitLab/GitHub, or a
-plain path on shared storage — Copier doesn't require GitHub specifically,
-`copier copy --trust /data/reference_data/templates/lab-project .` works
-just as well from a local path). No CI, no packaging needed.
+## Distributing this to the group — no local clone needed
+
+Push this repo to wherever the group can reach it (internal GitLab/GitHub
+works, so does a plain path on shared storage). People then run Copier
+straight against that source — Copier fetches it internally (into its own
+cache, not a folder you manage), so nobody needs to `git clone` it
+themselves first:
+
+```bash
+cd /data
+copier copy --trust gh:<org>/<repo> .          # GitHub shorthand
+# or
+copier copy --trust https://gitlab.example.org/group/lab-project-template.git .
+# or, from a local/shared-storage path, also without any manual clone step:
+copier copy --trust /data/reference_data/templates/lab-project-template .
+```
+
+Two things worth knowing about how that fetch behaves:
+- Copier does its own shallow git checkout under the hood into a local
+  cache directory it manages (not visible as a normal clone in your working
+  directory) — that's expected and not something to clean up by hand.
+- By default it checks out the latest git tag on the repo (sorted as a
+  version number), not necessarily the tip of the default branch. Tag
+  releases (`git tag v1.1.0 && git push --tags`) if you want people to get
+  a specific, reproducible version; use `--vcs-ref=HEAD` (or a branch/commit)
+  to always get the latest, untagged state instead.

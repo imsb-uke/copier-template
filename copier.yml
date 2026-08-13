@@ -1,3 +1,4 @@
+_subdirectory: template
 _min_copier_version: "9.0.0"
 _envops:
   keep_trailing_newline: true
