@@ -120,14 +120,35 @@ specific project — is check whether this looks like the root of the shared
 `analysis_data/`, `reference_data/`, `public_data/`, `home/` your current
 project run doesn't itself create (e.g. for a team project, it checks for
 `reference_data/`, `public_data/`, `home/`, since `source_data/` and
-`analysis_data/` are about to be created regardless). If none of those
-exist, it prints a warning that this doesn't look like the right place —
-but doesn't stop you — and creates the full standard skeleton (all five
-top-level folders, including the nested `reference_data/genomes/`,
-`reference_data/databases/`, `reference_data/models/{classification,
-deconvolution,segmentation,llm}/`) so the run can continue either way. If
-you did run it somewhere wrong, delete what it created and re-run from the
-correct directory.
+`analysis_data/` are about to be created regardless).
+
+If none of those exist, it prints a warning **in red** and asks you to
+confirm before doing anything else:
+
+```
+WARNING: none of source_data/, analysis_data/, reference_data/,
+public_data/, home/ exist in /some/random/dir.
+This does NOT look like the root of the shared data storage.
+Continue anyway and create the project (and the standard skeleton) here? [y/N]
+```
+
+- **Anything other than y/yes** aborts: it removes the project files that
+  had just been written (`source_data/<slug>/`, `analysis_data/<slug>/`, or
+  `home/<owner>/<slug>/` depending on project type) and exits with an
+  error — so a wrong-directory run doesn't leave anything behind.
+- **y/yes** creates the full standard skeleton (all five top-level folders,
+  including the nested `reference_data/genomes/`, `reference_data/
+  databases/`, `reference_data/models/{classification,deconvolution,
+  segmentation,llm}/`) and continues normally.
+- If there's no interactive terminal to answer from (e.g. a script running
+  with stdin redirected from `/dev/null`), the read gets nothing and it
+  takes the safe path — abort and clean up — rather than silently creating
+  structure somewhere unexpected.
+
+Note the cleanup only undoes what *this run* just created — it can't
+un-write anything from a previous run, and it doesn't touch pre-existing
+files if you happened to run it in a directory that already had unrelated
+content.
 
 ## Backup (Amanda)
 

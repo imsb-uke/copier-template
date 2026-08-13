@@ -170,21 +170,34 @@ _tasks:
         [ -d "$d" ] && found=1
       done
       if [ "$found" -eq 0 ]; then
-        echo ""
-        echo "WARNING: none of source_data/, analysis_data/, reference_data/,"
-        echo "public_data/, home/ exist in $(pwd)."
-        echo "This doesn't look like the root of the shared data storage --"
-        echo "double check you're running this from the right place."
-        echo "Creating the standard skeleton here now so the bootstrap can"
-        echo "continue; delete it and re-run from the correct directory if"
-        echo "this was a mistake."
-        echo ""
-        mkdir -p source_data analysis_data public_data home
-        mkdir -p reference_data/genomes reference_data/databases
-        mkdir -p reference_data/models/classification \
-                 reference_data/models/deconvolution \
-                 reference_data/models/segmentation \
-                 reference_data/models/llm
+        RED='\033[1;31m'
+        NC='\033[0m'
+        printf "${RED}WARNING: none of source_data/, analysis_data/, reference_data/,${NC}\n"
+        printf "${RED}public_data/, home/ exist in %s.${NC}\n" "$(pwd)"
+        printf "${RED}This does NOT look like the root of the shared data storage.${NC}\n"
+        printf "Continue anyway and create the project (and the standard skeleton) here? [y/N] "
+        read ans
+        case "$ans" in
+          y|Y|yes|YES|Yes)
+            mkdir -p source_data analysis_data public_data home
+            mkdir -p reference_data/genomes reference_data/databases
+            mkdir -p reference_data/models/classification \
+                     reference_data/models/deconvolution \
+                     reference_data/models/segmentation \
+                     reference_data/models/llm
+            ;;
+          *)
+            printf "${RED}Aborting - removing what was just created here.${NC}\n"
+            {% if project_type == 'team' %}
+            rm -rf "source_data/{{ project_slug }}" "analysis_data/{{ project_slug }}"
+            rmdir source_data analysis_data 2>/dev/null || true
+            {% else %}
+            rm -rf "home/{{ owner }}/{{ project_slug }}"
+            rmdir "home/{{ owner }}" home 2>/dev/null || true
+            {% endif %}
+            exit 1
+            ;;
+        esac
       fi
     working_directory: "."
   - command: |
